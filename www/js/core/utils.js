@@ -102,6 +102,38 @@
     writeNicknameCookie(nickname) {
       document.cookie = `nickname=${encodeURIComponent(nickname)}; path=/; max-age=31536000`;
     },
+
+    /**
+     * 房间密码缓存（按房间号分开存，避免把 A 房间的密码用到 B 房间）。
+     * 缓存的是 md5 摘要而不是明文——服务端本来也只校验摘要，
+     * 这样即使 localStorage 泄露也拿不到原文。
+     */
+    readSavedPasswordHash(roomId) {
+      if (!roomId) return '';
+      try {
+        return localStorage.getItem(`fgdx_room_pwd:${roomId}`) || '';
+      } catch {
+        return '';
+      }
+    },
+
+    savePasswordHash(roomId, hash) {
+      if (!roomId || !hash) return;
+      try {
+        localStorage.setItem(`fgdx_room_pwd:${roomId}`, hash);
+      } catch {
+        // 隐私模式 / 存储被禁用时忽略
+      }
+    },
+
+    clearSavedPasswordHash(roomId) {
+      if (!roomId) return;
+      try {
+        localStorage.removeItem(`fgdx_room_pwd:${roomId}`);
+      } catch {
+        // ignore
+      }
+    },
   };
 
   /** 页面所在房间号：/roomId/... */

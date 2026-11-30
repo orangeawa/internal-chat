@@ -29,6 +29,8 @@
       this.currentNickname = '';
       this.roomId = FGDX.roomIdFromPath();
       this.roomPassword = '';
+      /** 本次实际提交过的密码摘要，用来判断失败时要不要清掉本浏览器缓存的密码 */
+      this.lastPasswordHash = '';
       this.pendingOfferTargets = new Set();
 
       this.signaling = null;
@@ -69,11 +71,21 @@
       this.#bindNicknameControls();
       this.#bindMobileControls();
       document.getElementById('submitPasswordBtn')?.addEventListener('click', () => this.submitRoomPassword());
+      document.querySelector('.forget-password-btn')?.addEventListener('click', () => this.forgetRoomPassword());
 
       this.currentNickname = utils.readNicknameCookie();
 
       if (this.roomId) {
-        this.#showPasswordModal();
+        // 之前勾选过「记住密码」：直接用缓存的摘要进入，省去一次输入
+        const saved = utils.readSavedPasswordHash(this.roomId);
+        if (saved) {
+          this.roomPassword = saved;
+          this.lastPasswordHash = saved;
+          this.#updateForgetButton();
+          this.#enterRoom();
+        } else {
+          this.#showPasswordModal();
+        }
       } else {
         this.#enterRoom();
       }
@@ -86,6 +98,7 @@
       document.querySelector('.right').style.display = 'none';
       FGDX.ui.show('passwordModal');
       const input = document.getElementById('roomPasswordInput');
+      input.value = '';
       input.onkeydown = (event) => {
         if (event.key === 'Enter') {
           event.preventDefault();
@@ -105,50 +118,111 @@
         return;
       }
       this.roomPassword = FGDX.md5(raw);
+      this.lastPasswordHash = this.roomPassword;
+      const remember = document.getElementById('rememberPasswordCheckbox')?.checked !== false;
+      if (remember) {
+        utils.savePasswordHash(this.roomId, this.roomPassword);
+      } else {
+        utils.clearSavedPasswordHash(this.roomId);
+      }
+      this.#updateForgetButton();
       FGDX.ui.hide('passwordModal');
       document.querySelector('.left').style.display = 'flex';
       document.querySelector('.right').style.display = 'block';
       this.#enterRoom();
     }
 
+    /** 清除本浏览器保存的房间密码，并立即要求重新输入 */
+    forgetRoomPassword() {
+      if (!this.roomId) return;
+      if (this.signaling) {
+        // 先断开引用再 close：close 会派发 onclose，同步清空 this.signaling
+        // 后回调里就无从判断它属于哪条连接了
+        const client = this.signaling;
+        this.signaling = null;
+        client.close();
+        this.selfId = null;
+        this.#dropAllPeers();
+      }
+      utils.clearSavedPasswordHash(this.roomId);
+      this.roomPassword = '';
+      this.lastPasswordHash = '';
+      this.#updateForgetButton();
+      this.#showPasswordModal();
+      FGDX.ui.toast('已清除本浏览器保存的房间密码', 'ok');
+    }
+
+    #updateForgetButton() {
+      const btn = document.querySelector('.forget-password-btn');
+      if (!btn) return;
+      const saved = !!this.roomId && !!utils.readSavedPasswordHash(this.roomId);
+      btn.style.display = saved ? '' : 'none';
+    }
+
     #enterRoom() {
-      this.signaling = new FGDX.SignalingClient({
+      // 连续输错时避免残留旧连接的 onclose 触发「重新连接」
+      if (this.signaling) {
+        const previous = this.signaling;
+        this.signaling = null;
+        previous.close();
+      }
+      this.selfId = null;
+      // 回调统一引用本连接 client，而不是 this.signaling：
+      // 旧连接的 onclose 是异步派发的，那时 this.signaling 可能已被新连接
+      // 取代、或已被置为 null，直接读它的属性会抛 TypeError。
+      const client = new FGDX.SignalingClient({
         roomId: this.roomId,
         roomPassword: this.roomPassword,
         handlers: {
           onOpen: () => {
+            if (this.signaling !== client) return;
             if (this.everConnected) {
               FGDX.ui.toast('已重新连接', 'ok');
             }
             this.everConnected = true;
           },
           onClose: () => {
-            if (this.signaling.closedByUser) return;
+            if (client.closedByUser) return;
+            // 已被新连接取代：这不是断线，不该提示重连
+            if (this.signaling !== client) return;
             FGDX.ui.toast('与服务器的连接中断，正在重连...', 'warn', 4000);
             this.#dropAllPeers();
           },
-          onRegister: (data) => this.#onRegister(data),
-          onRoomInfo: (list) => this.#onRoomInfo(list),
-          onJoinedRoom: () => this.#connectMissingPeers(),
-          onCandidate: (data) => this.#onCandidate(data),
-          onOffer: (data) => this.#onOffer(data),
-          onAnswer: (data) => this.#onAnswer(data),
-          onNicknameUpdated: (data) => this.#onNicknameUpdated(data),
+          onRegister: (data) => {
+            if (this.signaling === client) this.#onRegister(data);
+          },
+          onRoomInfo: (list) => {
+            if (this.signaling === client) this.#onRoomInfo(list);
+          },
+          onJoinedRoom: () => {
+            if (this.signaling === client) this.#connectMissingPeers();
+          },
+          onCandidate: (data) => {
+            if (this.signaling === client) this.#onCandidate(data);
+          },
+          onOffer: (data) => {
+            if (this.signaling === client) this.#onOffer(data);
+          },
+          onAnswer: (data) => {
+            if (this.signaling === client) this.#onAnswer(data);
+          },
+          onNicknameUpdated: (data) => {
+            if (this.signaling === client) this.#onNicknameUpdated(data);
+          },
         },
       });
 
-      if (this.roomId && this.roomPassword) {
-        // 有房间号时，服务端校验失败会在 register 回调里把 roomId 置空
-      }
-      this.signaling.connect();
+      this.signaling = client;
+      client.connect();
     }
 
     #onRegister(data) {
-      this.selfId = data.id;
+      // 带了房间号但服务端没认下来 => 密码错误
       if (this.roomId && data.roomId !== this.roomId) {
-        this.roomId = '';
-        FGDX.ui.systemMessage('房间密码错误，已切换到公共频道');
+        this.#onWrongPassword();
+        return;
       }
+      this.selfId = data.id;
       if (Array.isArray(data.turns) && data.turns.length > 0) {
         for (const turn of data.turns) {
           if (turn && turn.urls) FGDX.rtcConfiguration.iceServers.push(turn);
@@ -158,6 +232,25 @@
       if (this.currentNickname) {
         this.#sendNickname(this.currentNickname);
       }
+    }
+
+    #onWrongPassword() {
+      // 缓存里的密码过期/被改过：清掉缓存并重新要求输入，
+      // 避免像旧版那样悄悄掉进公共频道（同名房间里反而可能传错人）。
+      this.selfId = null;
+      this.roomPassword = '';
+      if (this.lastPasswordHash && utils.readSavedPasswordHash(this.roomId) === this.lastPasswordHash) {
+        utils.clearSavedPasswordHash(this.roomId);
+      }
+      this.#updateForgetButton();
+      if (this.signaling) {
+        const client = this.signaling;
+        this.signaling = null;
+        client.close();
+      }
+      this.#dropAllPeers();
+      FGDX.ui.toast('房间密码错误，请重新输入', 'error', 4000);
+      this.#showPasswordModal();
     }
 
     #onRoomInfo(list) {
