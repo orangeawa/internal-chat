@@ -19,10 +19,14 @@ demo演示：https://fagedongxi.com
 参考视频：https://v.douyin.com/zp_dXkV1fys/
 
 ### 源码方式
-1. 安装nodejs，node版本没有测试，我用的是 `16.20.2`
+1. 安装nodejs（开发用 Node 20+，esbuild 打包需要）
 2. 下载源码
 3. 进入 项目根目录，运行 `npm install`
 4. 运行 `npm run start [port]` ，例如 `npm run start 8081`
+
+> `npm start` 会先执行 `npm run build`，把 `www/js` 下的 ESM 模块打包成
+> `www/dist/app.<hash>.js` 并渲染出 `www/index.html`，所以不需要手改版本号。
+> 构建产物不入库，首次运行前若只想看页面也可以单独执行 `npm run build`。
 
 ### 二进制方式
 * 下载对应平台的可执行文件，直接执行即可
@@ -64,31 +68,38 @@ demo演示：https://fagedongxi.com
 ## 目录结构
 ```
 index.js                 入口：组装各模块、监听端口
+build.js                 前端构建：打包 ESM 并生成带哈希的产物
 src/
   logger.js              带时间戳的日志
-  protocol.js            信令类型码（服务端与前端共用口径）
+  protocol.js            信令类型码（前端直接 import，两端共用同一份）
   rooms.js               room_pwd.json 加载
   net/ip.js              客户端 IP 归一化与房间分组
   users/registry.js      在线用户表
-  http/static.js         静态文件服务（含路径穿越防护）
+  http/static.js         静态文件服务（含路径穿越防护、gzip、ETag）
   signaling/server.js    WebSocket 信令转发
 www/
-  index.html             页面
+  index.template.html    页面模板（构建时替换资源占位符）
   style.css              样式
+  favicon.ico
   js/
-    core/utils.js        常量 / 工具
+    core/protocol.js     协议常量：RECV（下行）/ SEND（上行）/ MSG（数据通道）
+    core/utils.js        工具函数
     core/md5.js          房间密码摘要
+    core/peer-strategy.js 谁发起连接的纯函数约定
     core/transfer.js     文件分片、重组、重传（与 UI 无关）
-    signaling-client.js  信令连接与断线重连
-    rtc/peer.js          单个对端的 WebRTC 连接
-    ui/dialog.js         模态框 / toast
-    ui/chat-view.js      聊天记录渲染
-    ui/user-list.js      在线用户列表
-    ui/file-send-dialog.js 文件发送对话框
-    ui/file-drop.js      拖拽 / 选择 / 粘贴文件
-    app.js               主控制器：串联信令、连接、UI
+    net/signaling-client.js 信令连接与断线重连
+    rtc/config.js        ICE 配置与 TURN 追加
+    rtc/peer.js          单个对端的 WebRTC 连接与数据通道
+    controllers/         业务编排：session / password / peers / chat / files / nickname
+    ui/                  视图：modal / toast / chat-item / chat-view / user-list /
+                         file-send-dialog / file-drop
+    app.js               组装层：把上面这些接起来
     main.js              启动入口
-test/server.test.js      服务端回归测试（npm test）
+  dist/                  构建产物（不入库）
+test/
+  server.test.js         服务端回归测试
+  transfer.test.js       传输协议：重组 / 丢块重传 / 版本不兼容 / JSON 聊天不误判
+  protocol.test.js       前后端协议常量一致性
 ```
 
 ## 测试
@@ -96,7 +107,8 @@ test/server.test.js      服务端回归测试（npm test）
 npm test
 ```
 覆盖：非法消息/畸形 URL 不崩服务、路径穿越、房间分组（IPv4/IPv6）、
-密码校验、uid 冒用、掉线广播、并发 id 唯一性、配置文件损坏容错。
+密码校验、uid 冒用、掉线广播、并发 id 唯一性、配置文件损坏容错；
+文件传输的分片重组与重传、跨版本降级；前后端信令常量一致性。
 
 
 ### nginx代理配置样例
