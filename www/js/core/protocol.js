@@ -5,8 +5,16 @@
 
 import { TO_CLIENT, FROM_CLIENT } from '../../../src/protocol.js';
 
-/** 信令类型码：服务端 -> 客户端 / 客户端 -> 服务端 合并成一张表 */
-export const SIGNAL = { ...TO_CLIENT, ...FROM_CLIENT };
+// 信令类型码按方向分成两张表。绝不能把两张表合并成一个对象：
+// OFFER / ANSWER / CANDIDATE 在收发两个方向上是不同的数值（如 1005 与 9002），
+// 合并后后者的键会覆盖前者，`case SIGNAL.OFFER` 就永远匹配不到收到的 1005，
+// 表现为在线列表正常、但 P2P 连接一直停在 connecting。
+
+/** 服务端 -> 客户端 */
+export const RECV = TO_CLIENT;
+
+/** 客户端 -> 服务端 */
+export const SEND = FROM_CLIENT;
 
 /**
  * P2P 数据通道的文本帧格式版本。

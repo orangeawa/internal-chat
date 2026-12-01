@@ -5,7 +5,7 @@
 //  同时收到「新人加入」时也不会互相发 offer 打架。详见 core/peer-strategy.js。
 
 import { Peer } from '../rtc/peer.js';
-import { SIGNAL } from '../core/protocol.js';
+import { SEND } from '../core/protocol.js';
 import { shouldInitiate } from '../core/peer-strategy.js';
 
 /**
@@ -42,7 +42,7 @@ export function createPeerManager(deps) {
   function createPeer(id, nickname) {
     const peer = new Peer(id, {
       nickname,
-      onicecandidate: (candidate) => deps.signalTo(id, SIGNAL.SEND_CANDIDATE, { candidate }),
+      onicecandidate: (candidate) => deps.signalTo(id, SEND.CANDIDATE, { candidate }),
       onmessage: (text) => deps.chat.addMessage(id, text),
       onFile: (file) => {
         deps.chat.addFile(id, file);
@@ -106,7 +106,7 @@ export function createPeerManager(deps) {
     pendingOfferTargets.add(data.targetId);
     peer.acceptOffer(data.offer?.sdp ?? data.offer)
       .then(() => {
-        deps.signalTo(peer.id, SIGNAL.SEND_ANSWER, { targetAddr: peer.rtcConn.localDescription });
+        deps.signalTo(peer.id, SEND.ANSWER, { targetAddr: peer.rtcConn.localDescription });
       })
       .catch((err) => {
         console.warn(`[peers] 处理 offer 失败 (${peer.id}): ${err.message}`);
@@ -148,7 +148,7 @@ export function createPeerManager(deps) {
     if (peer.rtcConn && !force) return;
     try {
       const offer = await peer.createOffer();
-      deps.signalTo(peer.id, SIGNAL.SEND_OFFER, { targetAddr: offer });
+      deps.signalTo(peer.id, SEND.OFFER, { targetAddr: offer });
       deps.ui.render();
     } catch (err) {
       console.warn(`[peers] 建立连接失败 (${peer.id}): ${err.message}`);

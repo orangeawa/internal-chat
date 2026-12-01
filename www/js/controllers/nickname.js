@@ -1,6 +1,6 @@
 // 昵称：设置弹窗 + 广播给房间里的其他人。
 
-import { SIGNAL } from '../core/protocol.js';
+import { SEND } from '../core/protocol.js';
 import { readNicknameCookie, writeNicknameCookie } from '../core/utils.js';
 import * as modal from '../ui/modal.js';
 
@@ -20,7 +20,7 @@ export function createNicknameController(deps) {
     deps.signal({
       uid: selfId,
       targetId: selfId,
-      type: SIGNAL.SEND_NICKNAME,
+      type: SEND.UPDATE_NICKNAME,
       data: { nickname },
     });
   }

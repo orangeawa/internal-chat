@@ -4,7 +4,7 @@
 // 在线列表，表现为「明明在同一个局域网，对方却看不到我」。所以必须做公共退避重连，
 // 重连成功后由上层重建所有 P2P 连接。
 
-import { SIGNAL } from '../core/protocol.js';
+import { RECV, SEND } from '../core/protocol.js';
 
 const KEEPALIVE_INTERVAL_MS = 10 * 1000;
 const RECONNECT_BASE_MS = 500;
@@ -95,26 +95,26 @@ export class SignalingClient {
     const { type, data } = message;
 
     switch (type) {
-      case SIGNAL.REGISTER:
+      case RECV.REGISTER:
         this.selfId = data.id;
         this.handlers.onRegister?.(data);
         return;
-      case SIGNAL.ROOM_INFO:
+      case RECV.ROOM_INFO:
         this.handlers.onRoomInfo?.(Array.isArray(data) ? data : []);
         return;
-      case SIGNAL.JOINED_ROOM:
+      case RECV.JOINED_ROOM:
         this.handlers.onJoinedRoom?.(data);
         return;
-      case SIGNAL.CANDIDATE:
+      case RECV.CANDIDATE:
         this.handlers.onCandidate?.(data);
         return;
-      case SIGNAL.OFFER:
+      case RECV.OFFER:
         this.handlers.onOffer?.(data);
         return;
-      case SIGNAL.ANSWER:
+      case RECV.ANSWER:
         this.handlers.onAnswer?.(data);
         return;
-      case SIGNAL.NICKNAME_UPDATED:
+      case RECV.NICKNAME_UPDATED:
         this.handlers.onNicknameUpdated?.(data);
         return;
       default:
@@ -125,7 +125,7 @@ export class SignalingClient {
   #startKeepalive() {
     this.#stopKeepalive();
     this.keepaliveTimer = setInterval(() => {
-      this.send({ type: SIGNAL.KEEPALIVE });
+      this.send({ type: SEND.KEEPALIVE });
     }, KEEPALIVE_INTERVAL_MS);
   }
 
