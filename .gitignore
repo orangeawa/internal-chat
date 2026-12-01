@@ -8,6 +8,10 @@ room_pwd.json
 .env.*.local
 DEPLOY.local.md
 
+# 前端构建产物（由 npm run build 生成）
+www/dist/
+www/index.html
+
 # Log files
 npm-debug.log*
 yarn-debug.log*
