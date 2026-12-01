@@ -9,3 +9,7 @@ test
 *.md
 .room_pwd.json
 room_pwd.json
+
+# 前端构建产物由 build 阶段生成；源码必须留在上下文里供 esbuild 打包
+www/dist
+www/index.html
